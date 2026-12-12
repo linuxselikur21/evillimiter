@@ -65,7 +65,7 @@ class ARPSpoofer(object):
             ARP(op=2, psrc=self.gateway_ip, pdst=host.ip, hwdst=host.mac)
         ]
 
-        [send(x, verbose=0, iface=self.interface) for x in packets]
+        [send(x, verbose=0) for x in packets]
 
     def _restore(self, host):
         """

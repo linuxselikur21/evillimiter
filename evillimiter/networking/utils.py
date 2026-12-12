@@ -1,6 +1,6 @@
 import re
 import netifaces
-from scapy.all import ARP, sr1 # pylint: disable=no-name-in-module
+from scapy.all import ARP, Ether, srp # pylint: disable=no-name-in-module
 
 import evillimiter.console.shell as shell
 from evillimiter.common.globals import BIN_TC, BIN_IPTABLES, BIN_SYSCTL, IP_FORWARD_LOC
@@ -32,18 +32,25 @@ def get_default_netmask(interface):
     if netifaces.AF_INET in ifaddrs:
         return ifaddrs[netifaces.AF_INET][0].get('netmask')
 
-
 def get_mac_by_ip(interface, address):
     """
     Resolves hardware address from IP by sending ARP request
     and receiving ARP response
     """
-    # ARP packet with operation 1 (who-is)
-    packet = ARP(op=1, pdst=address)
-    response = sr1(packet, timeout=3, verbose=0, iface=interface)
+    packet = Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(
+        op=1,
+        pdst=address
+    )
 
-    if response is not None:
-        return response.hwsrc
+    response = srp(
+        packet,
+        timeout=3,
+        verbose=0,
+        iface=interface
+    )[0]
+
+    if response:
+        return response[0][1].hwsrc
 
 
 def exists_interface(interface):
@@ -83,9 +90,24 @@ def validate_mac_address(mac):
 
 def create_qdisc_root(interface):
     """
-    Creates a root htb qdisc in traffic control for a given interface
+    Checks whether root HTB already exists.
     """
-    return shell.execute_suppressed('{} qdisc add dev {} root handle 1:0 htb'.format(BIN_TC, interface)) == 0
+    try:
+        qdisc = shell.output(
+            '{} qdisc show dev {}'.format(BIN_TC, interface)
+        )
+
+        if 'qdisc htb 1:' in qdisc:
+            return True
+
+        return shell.execute_suppressed(
+            '{} qdisc add dev {} root handle 1:0 htb'.format(
+                BIN_TC, interface
+            )
+        ) == 0
+
+    except Exception:
+        return False
 
 
 def delete_qdisc_root(interface):

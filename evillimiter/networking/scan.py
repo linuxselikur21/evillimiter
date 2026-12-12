@@ -2,7 +2,7 @@ import sys
 import socket
 from tqdm import tqdm
 from netaddr import IPAddress
-from scapy.all import sr1, ARP # pylint: disable=no-name-in-module
+from scapy.all import Ether, ARP, srp # pylint: disable=no-name-in-module
 from concurrent.futures import ThreadPoolExecutor
 
 from .host import Host
@@ -70,8 +70,18 @@ class HostScanner(object):
         Sends ARP packet and listens for answer,
         if present the host is online
         """
-        packet = ARP(op=1, pdst=ip)
-        answer = sr1(packet, retry=self.retries, timeout=self.timeout, verbose=0, iface=self.interface)
-        
-        if answer is not None:
-            return Host(ip, answer.hwsrc, '')
+        packet = Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(
+            op=1,
+            pdst=ip
+        )
+
+        answer = srp(
+            packet,
+            retry=self.retries,
+            timeout=self.timeout,
+            verbose=0,
+            iface=self.interface
+        )[0]
+
+        if answer:
+            return Host(ip, answer[0][1].hwsrc, '')
